@@ -1,0 +1,240 @@
+# readme-bot
+
+<!-- readme-bot:start:badges -->
+
+[![CI](https://github.com/Shashank0701-byte/readme-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/Shashank0701-byte/readme-bot/actions/workflows/ci.yml) [![readme-bot](https://github.com/Shashank0701-byte/readme-bot/actions/workflows/readme-bot.yml/badge.svg)](https://github.com/Shashank0701-byte/readme-bot/actions/workflows/readme-bot.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) ![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
+
+<!-- readme-bot:end:badges -->
+
+A universal, **zero-LLM**, deterministic README updater written in Go with zero external dependencies. You keep control of the human-written intro and prose — `readme-bot` strictly maintains content between `<!-- readme-bot:start:* -->` and `<!-- readme-bot:end:* -->` markers.
+
+Built to work cleanly across direct-push repos, protected default branches, and multi-stage promotion flows (`feat/* -> staging -> main`).
+
+## Table of Contents
+
+<!-- readme-bot:start:toc -->
+
+- [Why Zero-LLM?](#why-zero-llm)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Languages](#languages)
+- [Quick Start](#quick-start)
+  - [Local CLI](#local-cli)
+  - [GitHub Action](#github-action)
+- [Workflow Modes](#workflow-modes)
+- [Available Marker Sections](#available-marker-sections)
+- [Commands & Scripts](#commands--scripts)
+- [Recent Changes](#recent-changes)
+- [License](#license)
+
+<!-- readme-bot:end:toc -->
+
+## Why Zero-LLM?
+
+- **Deterministic & idempotent:** same repo state always produces the exact same Markdown.
+- **Fast & free:** single static Go binary with zero API keys, zero tokens, zero rate limits.
+- **Safe by default:** never rewrites an existing README without markers unless you explicitly opt in.
+- **Branch-aware:** supports direct commits, single rolling PRs, and `feat/* -> staging -> main` promotion pipelines without drift or merge conflicts.
+
+## Tech Stack
+
+<!-- readme-bot:start:stack -->
+
+- Go `1.26`
+- Makefile
+- GitHub Actions (2 workflows)
+- License: `MIT`
+
+<!-- readme-bot:end:stack -->
+
+## Project Structure
+
+<!-- readme-bot:start:structure -->
+
+```text
+.
+├── .github/
+│   └── workflows/
+│       ├── ci.yml
+│       └── readme-bot.yml
+├── cmd/
+│   └── readme-bot/
+│       └── main.go
+├── internal/
+│   ├── cli/
+│   │   ├── cli.go
+│   │   └── cli_test.go
+│   ├── config/
+│   │   ├── config.go
+│   │   ├── config_test.go
+│   │   └── yaml.go
+│   ├── engine/
+│   │   ├── engine.go
+│   │   └── engine_test.go
+│   ├── github/
+│   │   └── client.go
+│   ├── markers/
+│   │   ├── markers.go
+│   │   └── markers_test.go
+│   ├── plugins/
+│   │   ├── badges.go
+│   │   ├── changelog.go
+│   │   ├── docker.go
+│   │   ├── env.go
+│   │   ├── gomod.go
+│   │   ├── languages.go
+│   │   ├── makefile.go
+│   │   ├── node.go
+│   │   ├── plugin.go
+│   │   ├── plugins_test.go
+│   │   ├── project.go
+│   │   ├── python.go
+│   │   ├── rust.go
+│   │   ├── toc.go
+│   │   └── tree.go
+│   ├── scan/
+│   │   ├── git.go
+│   │   ├── ignore.go
+│   │   ├── ignore_test.go
+│   │   └── scan.go
+│   ├── toml/
+│   │   ├── toml.go
+│   │   └── toml_test.go
+│   └── workflow/
+│       ├── detect.go
+│       ├── gitops.go
+│       ├── sync.go
+│       └── workflow_test.go
+├── .gitignore
+├── .readme-bot.yml
+├── action.yml
+├── go.mod
+├── LICENSE
+├── Makefile
+└── README.md
+```
+
+<!-- readme-bot:end:structure -->
+
+## Languages
+
+<!-- readme-bot:start:languages -->
+
+| Language | Files | Size | Share |
+| :--- | ---: | ---: | :--- |
+| Go | 36 | 144.7 KB | `██████████` 99.6% |
+| Makefile | 1 | 534 B | `█░░░░░░░░░` 0.4% |
+
+<!-- readme-bot:end:languages -->
+
+## Quick Start
+
+### Local CLI
+
+```bash
+go build -o bin/readme-bot ./cmd/readme-bot
+
+# Inspect repo and generate .readme-bot.yml
+./bin/readme-bot init
+
+# Preview updates without touching README.md
+./bin/readme-bot run --dry-run
+
+# Update README.md marker sections in place
+./bin/readme-bot run
+
+# Fail with diff if README.md is stale (ideal for CI)
+./bin/readme-bot check
+```
+
+### GitHub Action
+
+Drop `.github/workflows/readme-bot.yml` into any repo:
+
+```yaml
+name: readme-bot
+
+on:
+  push:
+    branches: [main, staging]
+    paths-ignore:
+      - "README.md"
+  pull_request:
+    branches: [main, staging]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
+      - uses: Shashank0701-byte/readme-bot@main
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+```
+
+## Workflow Modes
+
+Configure `mode` in `.readme-bot.yml` (or let `auto` detect it):
+
+| Mode | Behavior |
+| :--- | :--- |
+| `auto` | Detects `pull_request`, integration branch (`staging`/`develop`), and GitHub branch protection automatically. |
+| `direct` | Commits updated README straight to the default branch (with bot-actor and `[skip ci]` loop protection). |
+| `rolling-pr` | Maintains one single PR branch (`chore/readme-bot`) — updates in place and auto-closes when drift disappears. |
+| `promotion-aware` | For `feat/* -> staging -> main`: checks PRs targeting `staging`/`main` (or commits straight to non-fork PR branches when `auto_commit_pr: true`). On direct hotfixes to `main`, opens a rolling PR targeting `staging` (or back-syncs both). |
+| `check-only` | Never writes or pushes; exits `1` with a unified diff if any marker section is stale. |
+
+## Available Marker Sections
+
+| Section | Aliases | Source |
+| :--- | :--- | :--- |
+| `badges` | — | `.github/workflows/*.yml`, `LICENSE`, latest git tag, runtime versions |
+| `toc` | — | Headings in `README.md` (ignores code fences and self-references) |
+| `structure` | `tree` | `.gitignore`-aware directory tree (supports inline `depth=N`) |
+| `languages` | `langs` | Byte/file breakdown by extension with bar chart |
+| `stack` | — | Auto-detected ecosystems, managers, Docker, CI, license |
+| `scripts` | `commands` | Unified table from `Makefile`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml` |
+| `node` | — | `package.json` + lockfile detection (`npm`/`pnpm`/`yarn`/`bun`) |
+| `python` | — | `pyproject.toml` (`uv`/`poetry`/`pipenv`/`pip`) |
+| `go` | — | `go.mod` + `cmd/*` binaries |
+| `rust` | — | `Cargo.toml` + workspace members + features + binaries |
+| `docker` | — | `Dockerfile` (`FROM`, `EXPOSE`) + `docker-compose.yml` services/ports |
+| `env` | `envs` | `.env.example` / `.env.sample` / `.env.template` variable table |
+| `makefile` | `make` | Self-documented `target: ## description` targets |
+| `changelog` | `recent_changes`, `changes` | Conventional commits grouped since latest git tag |
+
+## Commands & Scripts
+
+<!-- readme-bot:start:scripts -->
+
+| Command | Description | Source |
+| :--- | :--- | :--- |
+| `make build` | Build the readme-bot CLI binary | `Makefile` |
+| `make test` | Run all unit tests | `Makefile` |
+| `make vet` | Run go vet across all packages | `Makefile` |
+| `make init` | Scan the repo and write .readme-bot.yml | `Makefile` |
+| `make run` | Update README.md marker sections in place | `Makefile` |
+| `make check` | Fail if README.md marker sections are out of date | `Makefile` |
+| `make clean` | Remove built binaries | `Makefile` |
+| `go run ./cmd/readme-bot` | Run readme-bot binary | `go.mod` |
+
+<!-- readme-bot:end:scripts -->
+
+## Recent Changes
+
+<!-- readme-bot:start:changelog -->
+
+_No commits recorded yet._
+
+<!-- readme-bot:end:changelog -->
+
+## License
+
+MIT — see [LICENSE](LICENSE).

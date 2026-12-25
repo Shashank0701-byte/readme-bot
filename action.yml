@@ -1,0 +1,72 @@
+name: "readme-bot"
+description: "Deterministic, zero-LLM README updater with branch-aware PR and promotion flow support"
+author: "readme-bot"
+
+branding:
+  icon: "file-text"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Workflow mode override: auto | direct | rolling-pr | promotion-aware | check-only"
+    required: false
+    default: ""
+  config:
+    description: "Path to .readme-bot.yml"
+    required: false
+    default: ""
+  onboard:
+    description: "Open a one-time onboarding PR when README.md has no markers"
+    required: false
+    default: "false"
+  auto-commit-pr:
+    description: "Commit updated README directly to non-fork PR branches in promotion-aware mode"
+    required: false
+    default: "false"
+  dry-run:
+    description: "Plan action without modifying git history or opening PRs"
+    required: false
+    default: "false"
+  token:
+    description: "GitHub token with contents:write and pull-requests:write permissions"
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: "1.26"
+        cache: false
+
+    - name: Build readme-bot
+      shell: bash
+      run: |
+        go build -o "${RUNNER_TEMP}/readme-bot" "${GITHUB_ACTION_PATH}/cmd/readme-bot"
+
+    - name: Run readme-bot sync
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        README_BOT_BEFORE_SHA: ${{ github.event.before }}
+        README_BOT_IS_FORK: ${{ github.event.pull_request.head.repo.fork == true }}
+      run: |
+        ARGS=(sync --root "${GITHUB_WORKSPACE}")
+        if [ -n "${{ inputs.mode }}" ]; then
+          ARGS+=(--mode "${{ inputs.mode }}")
+        fi
+        if [ -n "${{ inputs.config }}" ]; then
+          ARGS+=(--config "${{ inputs.config }}")
+        fi
+        if [ "${{ inputs.onboard }}" = "true" ]; then
+          ARGS+=(--onboard)
+        fi
+        if [ "${{ inputs.auto-commit-pr }}" = "true" ]; then
+          ARGS+=(--auto-commit-pr)
+        fi
+        if [ "${{ inputs.dry-run }}" = "true" ]; then
+          ARGS+=(--dry-run)
+        fi
+        "${RUNNER_TEMP}/readme-bot" "${ARGS[@]}"

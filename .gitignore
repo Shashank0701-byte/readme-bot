@@ -1,0 +1,15 @@
+# Binaries
+bin/
+dist/
+*.exe
+*.out
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Test / coverage
+coverage.txt
+coverage.html

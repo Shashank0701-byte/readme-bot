@@ -1,0 +1,34 @@
+# Configuration for readme-bot (deterministic, zero-LLM README updater)
+readme: README.md
+mode: auto # auto | direct | rolling-pr | promotion-aware | check-only
+
+branches:
+  default: main
+  # integration: staging # uncomment for feat -> staging -> main flow
+
+drift_target: integration # integration | default (used when hotfix lands on main)
+pr_branch: chore/readme-bot
+auto_commit_pr: false # true = commit README directly to non-fork PR branches
+back_sync: false # true = also open back-sync PR to integration when targeting default
+
+sections:
+  - badges
+  - toc
+  - stack
+  - structure
+  - languages
+  - scripts
+  - changelog
+
+tree:
+  depth: 3
+  max_entries_per_dir: 30
+
+changelog:
+  max_commits: 20
+  since_tag: true
+
+on_first_run:
+  create_readme: false
+  create_markers: false
+  onboard_pr: false
