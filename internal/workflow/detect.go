@@ -94,17 +94,13 @@ func Resolve(cfg config.Config, ev EventContext, isProtected func(branch string)
 		if target == "" {
 			target = defaultBranch
 		}
-		if integration != "" || target == defaultBranch {
-			return Resolution{
-				Mode:         "promotion-aware",
-				TargetBranch: target,
-				Reason:       "auto-selected promotion-aware mode for pull_request event",
-			}
-		}
+		// Always use promotion-aware for PRs: it either commits back to the feature
+		// branch (auto_commit_pr=true) or fails the check with a diff so the author
+		// knows to run `readme-bot run` locally before merging.
 		return Resolution{
-			Mode:         "check-only",
+			Mode:         "promotion-aware",
 			TargetBranch: target,
-			Reason:       "auto-selected check-only for pull_request event",
+			Reason:       "auto-selected promotion-aware for pull_request event",
 		}
 	}
 

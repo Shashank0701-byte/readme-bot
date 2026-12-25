@@ -4,19 +4,33 @@ mode: auto # auto | direct | rolling-pr | promotion-aware | check-only
 
 branches:
   default: main
-  # integration: staging # uncomment for feat -> staging -> main flow
+  # Uncomment if you use a staging/integration branch (feat/* -> staging -> main):
+  # integration: staging
 
-drift_target: integration # integration | default (used when hotfix lands on main)
+# How to deliver README updates depends on your branch topology:
+#
+#   Simple (push to main only):
+#     mode: auto  ->  direct commit if main is unprotected, rolling-pr if protected
+#
+#   feat/* -> staging -> main (your flow):
+#     1. Uncomment `integration: staging` above
+#     2. mode: auto  ->  promotion-aware is selected automatically
+#     3. On every PR targeting staging or main:
+#        - auto_commit_pr: true  ->  bot commits README update to the feature branch
+#        - auto_commit_pr: false ->  bot fails the check with a diff (you fix locally)
+#     4. On a hotfix direct-push to main: bot opens a rolling PR to staging
+
+auto_commit_pr: true # commit README directly onto the feature branch in PRs (skips forks)
+back_sync: false     # also open a back-sync PR to staging when a hotfix lands on main
+
 pr_branch: chore/readme-bot
-auto_commit_pr: false # true = commit README directly to non-fork PR branches
-back_sync: false # true = also open back-sync PR to integration when targeting default
+drift_target: integration # integration | default
 
 sections:
   - badges
   - toc
   - stack
   - modules
-  - cli
   - structure
   - languages
   - scripts
@@ -31,8 +45,8 @@ changelog:
   since_tag: true
 
 lint:
-  enabled: true # flag broken links, stale paths, and removed scripts/env vars
-  fail_on_warnings: false # true = fail CI on stale references in human prose
+  enabled: true
+  fail_on_warnings: false
 
 on_first_run:
   create_readme: false

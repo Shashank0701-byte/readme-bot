@@ -206,21 +206,26 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 				if head == "" {
 					head = ev.Branch
 				}
-				if err := commitAndPushDirect(root, cfg, []string{cfg.Readme}, head); err != nil {
+				cfgWithMsg := cfg
+				cfgWithMsg.Bot.CommitMsg = commitMsg
+				if err := commitAndPushDirect(root, cfgWithMsg, []string{cfg.Readme}, head); err != nil {
 					return nil, err
 				}
+				staleSummary := describeStaleness(commitsSince, isFirstRun)
 				return finalizeSync(cfg, ev, res, &SyncResult{
 					Status:     "updated",
 					Mode:       resolution.Mode,
-					Message:    fmt.Sprintf("Committed updated %s to PR branch %s so it rides cleanly to %s.", cfg.Readme, head, resolution.TargetBranch),
+					Message:    fmt.Sprintf("Committed updated %s to PR branch %s so it rides cleanly to %s. %s", cfg.Readme, head, resolution.TargetBranch, staleSummary),
 					ChangedSec: res.ChangedSection,
 				}), nil
 			}
-			// Fork PR or auto_commit_pr=false -> fail check with exact diff.
+			// Fork PR or auto_commit_pr=false: fail the check with an exact diff so
+			// the author knows they need to run `readme-bot run` locally.
+			staleSummary := describeStaleness(commitsSince, isFirstRun)
 			return finalizeSync(cfg, ev, res, &SyncResult{
 				Status:     "stale",
 				Mode:       resolution.Mode,
-				Message:    fmt.Sprintf("%s is out of date for PR targeting %s. Run `readme-bot run` locally and commit the result.", cfg.Readme, resolution.TargetBranch),
+				Message:    fmt.Sprintf("%s is out of date for PR targeting %s. Run `readme-bot run` locally and commit the result. %s", cfg.Readme, resolution.TargetBranch, staleSummary),
 				Diff:       res.Diff,
 				ExitCode:   1,
 				ChangedSec: res.ChangedSection,
