@@ -1,3 +1,4 @@
+// Package cli implements the readme-bot command-line interface (init, run, check, lint, sync).
 package cli
 
 import (
@@ -10,7 +11,9 @@ import (
 
 	"github.com/Shashank0701-byte/readme-bot/internal/config"
 	"github.com/Shashank0701-byte/readme-bot/internal/engine"
+	"github.com/Shashank0701-byte/readme-bot/internal/lint"
 	"github.com/Shashank0701-byte/readme-bot/internal/scan"
+	"github.com/Shashank0701-byte/readme-bot/internal/summary"
 	"github.com/Shashank0701-byte/readme-bot/internal/workflow"
 )
 
@@ -33,6 +36,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return cmdRun(rest, stdout, stderr)
 	case "check":
 		return cmdCheck(rest, stdout, stderr)
+	case "lint":
+		return cmdLint(rest, stdout, stderr)
 	case "sync":
 		return cmdSync(rest, stdout, stderr)
 	case "version", "--version", "-v":
@@ -199,6 +204,7 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 	root := fs.String("root", ".", "Repository root directory")
 	cfgPath := fs.String("config", "", "Path to .readme-bot.yml")
 	strict := fs.Bool("strict", false, "Fail if no markers are found")
+	strictLint := fs.Bool("strict-lint", false, "Fail on stale references in human-written README prose")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -215,21 +221,97 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
+
+	exitCode := 0
 	if !res.HasMarkers {
 		if *strict {
 			fmt.Fprintf(stderr, "No readme-bot markers found in %s.\n", cfg.Readme)
-			return 1
+			exitCode = 1
+		} else {
+			fmt.Fprintf(stdout, "No readme-bot markers found in %s (nothing to check).\n", cfg.Readme)
 		}
-		fmt.Fprintf(stdout, "No readme-bot markers found in %s (nothing to check).\n", cfg.Readme)
-		return 0
-	}
-	if !res.Changed {
+	} else if !res.Changed {
 		fmt.Fprintf(stdout, "%s is up to date.\n", cfg.Readme)
+	} else {
+		fmt.Fprintf(stderr, "%s is out of date (sections: %s). Run `readme-bot run` to update.\n\n", cfg.Readme, strings.Join(res.ChangedSection, ", "))
+		fmt.Fprintf(stdout, "%s", res.Diff)
+		exitCode = 1
+	}
+
+	if cfg.Lint.Enabled && res.Existed {
+		findings := lint.Check(res.Repo, res.OldContent, lint.Options{
+			ReadmeRel: cfg.Readme,
+			BeforeSHA: os.Getenv("README_BOT_BEFORE_SHA"),
+			AfterSHA:  os.Getenv("GITHUB_SHA"),
+		})
+		if len(findings) > 0 {
+			printFindings(stderr, cfg.Readme, findings)
+			if *strictLint || cfg.Lint.FailOnWarnings {
+				exitCode = 1
+			}
+		}
+	}
+	return exitCode
+}
+
+func cmdLint(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("lint", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	root := fs.String("root", ".", "Repository root directory")
+	cfgPath := fs.String("config", "", "Path to .readme-bot.yml")
+	strict := fs.Bool("strict", false, "Exit 1 when stale references are found")
+	beforeSHA := fs.String("before", "", "Optional git ref to detect removed .env.example vars")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	cfg, _, err := config.Load(*root, *cfgPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	repo, err := scan.Scan(*root, cfg)
+	if err != nil {
+		fmt.Fprintf(stderr, "error scanning repo: %v\n", err)
+		return 1
+	}
+	data, err := os.ReadFile(filepath.Join(repo.Root, filepath.FromSlash(cfg.Readme)))
+	if err != nil {
+		fmt.Fprintf(stderr, "error reading %s: %v\n", cfg.Readme, err)
+		return 1
+	}
+	before := *beforeSHA
+	if before == "" {
+		before = os.Getenv("README_BOT_BEFORE_SHA")
+	}
+	findings := lint.Check(repo, string(data), lint.Options{
+		ReadmeRel: cfg.Readme,
+		BeforeSHA: before,
+		AfterSHA:  os.Getenv("GITHUB_SHA"),
+	})
+	_ = summary.WriteGitHubSummary(summary.Data{
+		Status:     "up-to-date",
+		Mode:       "lint",
+		Message:    fmt.Sprintf("Checked %s for stale references (%d finding(s)).", cfg.Readme, len(findings)),
+		Findings:   findings,
+		StrictLint: *strict || cfg.Lint.FailOnWarnings,
+	})
+	if len(findings) == 0 {
+		fmt.Fprintf(stdout, "No stale references found in %s.\n", cfg.Readme)
 		return 0
 	}
-	fmt.Fprintf(stderr, "%s is out of date (sections: %s). Run `readme-bot run` to update.\n\n", cfg.Readme, strings.Join(res.ChangedSection, ", "))
-	fmt.Fprintf(stdout, "%s", res.Diff)
-	return 1
+	printFindings(stdout, cfg.Readme, findings)
+	if *strict || cfg.Lint.FailOnWarnings {
+		return 1
+	}
+	return 0
+}
+
+func printFindings(w io.Writer, readme string, findings []lint.Finding) {
+	fmt.Fprintf(w, "\nStale references in %s (%d):\n", readme, len(findings))
+	for _, f := range findings {
+		fmt.Fprintf(w, "  %s:%d [%s] %s\n", readme, f.Line, f.Kind, f.Message)
+	}
 }
 
 func cmdSync(args []string, stdout, stderr io.Writer) int {
@@ -241,6 +323,8 @@ func cmdSync(args []string, stdout, stderr io.Writer) int {
 	dryRun := fs.Bool("dry-run", false, "Plan action without committing, pushing, or opening PRs")
 	onboard := fs.Bool("onboard", false, "Open one-time onboarding PR when README has no markers")
 	autoCommit := fs.Bool("auto-commit-pr", false, "Commit updated README directly to non-fork PR branches")
+	noLint := fs.Bool("no-lint", false, "Disable stale-reference linting during sync")
+	strictLint := fs.Bool("strict-lint", false, "Fail sync when stale references are found in human prose")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -263,6 +347,12 @@ func cmdSync(args []string, stdout, stderr io.Writer) int {
 	if *autoCommit {
 		cfg.AutoCommit = true
 	}
+	if *noLint {
+		cfg.Lint.Enabled = false
+	}
+	if *strictLint {
+		cfg.Lint.FailOnWarnings = true
+	}
 
 	gitInfo := scan.InspectGit(*root, 1, false)
 	ev := workflow.FromEnv(gitInfo.RepoSlug, gitInfo.CurrentBranch)
@@ -277,6 +367,9 @@ func cmdSync(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "[%s] %s\n", res.Status, res.Message)
 	if res.PRURL != "" {
 		fmt.Fprintf(stdout, "PR: %s\n", res.PRURL)
+	}
+	if len(res.Findings) > 0 {
+		printFindings(stdout, cfg.Readme, res.Findings)
 	}
 	if res.Diff != "" {
 		fmt.Fprintf(stdout, "\n%s", res.Diff)
@@ -294,6 +387,7 @@ Commands:
   init      Scan repo and create .readme-bot.yml (and optional starter markers)
   run       Update all marker-delimited sections in README.md
   check     Verify README.md sections are up to date (exits 1 if stale)
+  lint      Check human-written README prose for broken links, stale paths, and removed scripts/env vars
   sync      Run branch-aware CI workflow (direct | rolling-pr | promotion-aware)
   version   Print version information
 
@@ -301,5 +395,6 @@ Examples:
   readme-bot init --apply
   readme-bot run --dry-run
   readme-bot check
+  readme-bot lint --strict
   readme-bot sync --dry-run --mode promotion-aware`)
 }

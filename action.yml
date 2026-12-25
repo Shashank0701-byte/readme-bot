@@ -27,6 +27,14 @@ inputs:
     description: "Plan action without modifying git history or opening PRs"
     required: false
     default: "false"
+  lint:
+    description: "Check human-written README prose for stale references"
+    required: false
+    default: "true"
+  strict-lint:
+    description: "Fail the workflow if stale references are found in human prose"
+    required: false
+    default: "false"
   token:
     description: "GitHub token with contents:write and pull-requests:write permissions"
     required: false
@@ -68,5 +76,11 @@ runs:
         fi
         if [ "${{ inputs.dry-run }}" = "true" ]; then
           ARGS+=(--dry-run)
+        fi
+        if [ "${{ inputs.lint }}" = "false" ]; then
+          ARGS+=(--no-lint)
+        fi
+        if [ "${{ inputs.strict-lint }}" = "true" ]; then
+          ARGS+=(--strict-lint)
         fi
         "${RUNNER_TEMP}/readme-bot" "${ARGS[@]}"

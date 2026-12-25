@@ -1,3 +1,4 @@
+// Package markers parses and replaces HTML comment marker blocks while preserving line endings.
 package markers
 
 import (

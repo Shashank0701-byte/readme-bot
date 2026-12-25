@@ -1,3 +1,4 @@
+// Package workflow implements branch-aware sync modes (direct, rolling-pr, promotion-aware) and loop protection.
 package workflow
 
 import (
@@ -9,7 +10,9 @@ import (
 	"github.com/Shashank0701-byte/readme-bot/internal/config"
 	"github.com/Shashank0701-byte/readme-bot/internal/engine"
 	"github.com/Shashank0701-byte/readme-bot/internal/github"
+	"github.com/Shashank0701-byte/readme-bot/internal/lint"
 	"github.com/Shashank0701-byte/readme-bot/internal/scan"
+	"github.com/Shashank0701-byte/readme-bot/internal/summary"
 )
 
 // SyncResult describes what sync decided and performed.
@@ -21,6 +24,36 @@ type SyncResult struct {
 	Diff       string
 	ExitCode   int
 	ChangedSec []string
+	Findings   []lint.Finding
+}
+
+func finalizeSync(cfg config.Config, ev EventContext, res *engine.RunResult, out *SyncResult) *SyncResult {
+	if cfg.Lint.Enabled && res != nil && res.Repo != nil {
+		text := res.NewContent
+		if text == "" {
+			text = res.OldContent
+		}
+		if text != "" {
+			out.Findings = lint.Check(res.Repo, text, lint.Options{
+				ReadmeRel: cfg.Readme,
+				BeforeSHA: ev.BeforeSHA,
+				AfterSHA:  ev.AfterSHA,
+			})
+			if cfg.Lint.FailOnWarnings && len(out.Findings) > 0 && out.ExitCode == 0 {
+				out.ExitCode = 1
+			}
+		}
+	}
+	_ = summary.WriteGitHubSummary(summary.Data{
+		Status:     out.Status,
+		Mode:       out.Mode,
+		Message:    out.Message,
+		PRURL:      out.PRURL,
+		Sections:   out.ChangedSec,
+		Findings:   out.Findings,
+		StrictLint: cfg.Lint.FailOnWarnings,
+	})
+	return out
 }
 
 // Sync executes the branch-aware README sync workflow.
@@ -72,42 +105,42 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 	if !res.Changed {
 		if gh != nil && !ev.DryRun && (resolution.Mode == "rolling-pr" || resolution.Mode == "promotion-aware") {
 			if closedURL := closeStaleRollingPR(gh, cfg.PRBranch); closedURL != "" {
-				return &SyncResult{
+				return finalizeSync(cfg, ev, res, &SyncResult{
 					Status:  "pr-closed",
 					Mode:    resolution.Mode,
 					PRURL:   closedURL,
 					Message: "README is now up to date; closed obsolete rolling PR.",
-				}, nil
+				}), nil
 			}
 		}
-		return &SyncResult{
+		return finalizeSync(cfg, ev, res, &SyncResult{
 			Status:  "up-to-date",
 			Mode:    resolution.Mode,
 			Message: fmt.Sprintf("%s is already up to date (%s).", cfg.Readme, resolution.Reason),
-		}, nil
+		}), nil
 	}
 
 	// 6. Execute resolved strategy.
 	switch resolution.Mode {
 	case "check-only":
-		return &SyncResult{
+		return finalizeSync(cfg, ev, res, &SyncResult{
 			Status:     "stale",
 			Mode:       resolution.Mode,
 			Message:    fmt.Sprintf("%s is out of date (sections: %s).", cfg.Readme, strings.Join(res.ChangedSection, ", ")),
 			Diff:       res.Diff,
 			ExitCode:   1,
 			ChangedSec: res.ChangedSection,
-		}, nil
+		}), nil
 
 	case "direct":
 		if ev.DryRun {
-			return &SyncResult{
+			return finalizeSync(cfg, ev, res, &SyncResult{
 				Status:     "stale",
 				Mode:       resolution.Mode,
 				Message:    fmt.Sprintf("[dry-run] Would commit updated %s directly to %s.", cfg.Readme, resolution.TargetBranch),
 				Diff:       res.Diff,
 				ChangedSec: res.ChangedSection,
-			}, nil
+			}), nil
 		}
 		if err := eng.Write(res); err != nil {
 			return nil, err
@@ -115,15 +148,19 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 		if err := commitAndPushDirect(root, cfg, []string{cfg.Readme}, resolution.TargetBranch); err != nil {
 			return nil, err
 		}
-		return &SyncResult{
+		return finalizeSync(cfg, ev, res, &SyncResult{
 			Status:     "updated",
 			Mode:       resolution.Mode,
 			Message:    fmt.Sprintf("Updated and pushed %s directly to %s.", cfg.Readme, resolution.TargetBranch),
 			ChangedSec: res.ChangedSection,
-		}, nil
+		}), nil
 
 	case "rolling-pr":
-		return syncRollingPR(root, cfg, ev, eng, res, gh, resolution.TargetBranch, cfg.PRBranch, false)
+		out, err := syncRollingPR(root, cfg, ev, eng, res, gh, resolution.TargetBranch, cfg.PRBranch, false)
+		if err != nil {
+			return nil, err
+		}
+		return finalizeSync(cfg, ev, res, out), nil
 
 	case "promotion-aware":
 		if ev.EventName == "pull_request" {
@@ -138,22 +175,22 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 				if err := commitAndPushDirect(root, cfg, []string{cfg.Readme}, head); err != nil {
 					return nil, err
 				}
-				return &SyncResult{
+				return finalizeSync(cfg, ev, res, &SyncResult{
 					Status:     "updated",
 					Mode:       resolution.Mode,
 					Message:    fmt.Sprintf("Committed updated %s to PR branch %s so it rides cleanly to %s.", cfg.Readme, head, resolution.TargetBranch),
 					ChangedSec: res.ChangedSection,
-				}, nil
+				}), nil
 			}
 			// Fork PR or auto_commit_pr=false -> fail check with exact diff.
-			return &SyncResult{
+			return finalizeSync(cfg, ev, res, &SyncResult{
 				Status:     "stale",
 				Mode:       resolution.Mode,
 				Message:    fmt.Sprintf("%s is out of date for PR targeting %s. Run `readme-bot run` locally and commit the result.", cfg.Readme, resolution.TargetBranch),
 				Diff:       res.Diff,
 				ExitCode:   1,
 				ChangedSec: res.ChangedSection,
-			}, nil
+			}), nil
 		}
 
 		// Push / workflow_dispatch in promotion-aware repo (e.g. hotfix landed on main).
@@ -173,7 +210,7 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 			backBranch := cfg.PRBranch + "-backsync"
 			_, _ = syncRollingPR(root, cfg, ev, eng, res, gh, integration, backBranch, true)
 		}
-		return out, nil
+		return finalizeSync(cfg, ev, res, out), nil
 
 	default:
 		return nil, fmt.Errorf("unsupported workflow mode: %s", resolution.Mode)

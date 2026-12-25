@@ -1,4 +1,4 @@
-.PHONY: build test vet check run init clean
+.PHONY: build test vet check lint run init clean
 
 BINARY := bin/readme-bot
 
@@ -19,6 +19,9 @@ run: build ## Update README.md marker sections in place
 
 check: build ## Fail if README.md marker sections are out of date
 	./$(BINARY) check
+
+lint: build ## Check human-written README prose for stale references
+	./$(BINARY) lint
 
 clean: ## Remove built binaries
 	rm -rf bin/

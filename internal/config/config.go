@@ -1,3 +1,4 @@
+// Package config loads, validates, and serializes .readme-bot.yml configuration.
 package config
 
 import (
@@ -34,6 +35,7 @@ var DefaultSections = []string{
 	"badges",
 	"toc",
 	"stack",
+	"modules",
 	"structure",
 	"scripts",
 	"env",
@@ -48,6 +50,7 @@ type Config struct {
 	Sections    []string        `json:"sections"`
 	Tree        TreeConfig      `json:"tree"`
 	Changelog   ChangelogConfig `json:"changelog"`
+	Lint        LintConfig      `json:"lint"`
 	Ignore      []string        `json:"ignore"`
 	OnFirstRun  FirstRunConfig  `json:"on_first_run"`
 	Bot         BotConfig       `json:"bot"`
@@ -74,6 +77,12 @@ type TreeConfig struct {
 type ChangelogConfig struct {
 	MaxCommits int  `json:"max_commits"`
 	SinceTag   bool `json:"since_tag"`
+}
+
+// LintConfig controls stale-reference linting of human-written README sections.
+type LintConfig struct {
+	Enabled        bool `json:"enabled"`
+	FailOnWarnings bool `json:"fail_on_warnings"`
 }
 
 // FirstRunConfig controls behavior when README.md has no markers or does not exist.
@@ -108,6 +117,10 @@ func Default() Config {
 		Changelog: ChangelogConfig{
 			MaxCommits: 20,
 			SinceTag:   true,
+		},
+		Lint: LintConfig{
+			Enabled:        true,
+			FailOnWarnings: false,
 		},
 		Ignore: nil,
 		OnFirstRun: FirstRunConfig{
@@ -236,6 +249,19 @@ func Parse(content string) (Config, error) {
 		}
 	}
 
+	if ln := root.get("lint"); ln != nil && ln.IsMap {
+		if v := ln.get("enabled"); v != nil && v.Val != "" {
+			if b, ok := parseBool(v.Val); ok {
+				cfg.Lint.Enabled = b
+			}
+		}
+		if v := ln.get("fail_on_warnings"); v != nil && v.Val != "" {
+			if b, ok := parseBool(v.Val); ok {
+				cfg.Lint.FailOnWarnings = b
+			}
+		}
+	}
+
 	if fr := root.get("on_first_run"); fr != nil && fr.IsMap {
 		if v := fr.get("create_readme"); v != nil && v.Val != "" {
 			if b, ok := parseBool(v.Val); ok {
@@ -345,6 +371,9 @@ func (c Config) RenderYAML() string {
 	b.WriteString("\nchangelog:\n")
 	fmt.Fprintf(&b, "  max_commits: %d\n", c.Changelog.MaxCommits)
 	fmt.Fprintf(&b, "  since_tag: %t\n", c.Changelog.SinceTag)
+	b.WriteString("\nlint:\n")
+	fmt.Fprintf(&b, "  enabled: %t # flag broken links, stale paths, and removed scripts/env vars\n", c.Lint.Enabled)
+	fmt.Fprintf(&b, "  fail_on_warnings: %t # true = fail CI on stale references in human prose\n", c.Lint.FailOnWarnings)
 	if len(c.Ignore) > 0 {
 		b.WriteString("\nignore:\n")
 		for _, pat := range c.Ignore {

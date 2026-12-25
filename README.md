@@ -16,6 +16,7 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 
 - [Why Zero-LLM?](#why-zero-llm)
 - [Tech Stack](#tech-stack)
+- [Modules](#modules)
 - [Project Structure](#project-structure)
 - [Languages](#languages)
 - [Quick Start](#quick-start)
@@ -48,6 +49,26 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 
 <!-- readme-bot:end:stack -->
 
+## Modules
+
+<!-- readme-bot:start:modules -->
+
+| Module | Description | Source |
+| :--- | :--- | :--- |
+| `internal/cli` | Implements the readme-bot command-line interface (init, run, check, lint, sync). | `Go` |
+| `internal/config` | Loads, validates, and serializes .readme-bot.yml configuration. | `Go` |
+| `internal/engine` | Orchestrates repository scanning, plugin rendering, and idempotent README updates. | `Go` |
+| `internal/github` | Provides a zero-dependency GitHub REST API client for branch protection and PRs. | `Go` |
+| `internal/lint` | Checks human-written README content for broken links, deleted repository paths, removed scripts/targets, and dropped env vars. | `Go` |
+| `internal/markers` | Parses and replaces HTML comment marker blocks while preserving line endings. | `Go` |
+| `internal/plugins` | Provides deterministic, zero-LLM extractors and Markdown section renderers. | `Go` |
+| `internal/scan` | Walks repositories respecting .gitignore and collects language, license, workflow, and git metadata. | `Go` |
+| `internal/summary` | Formats run and lint outcomes for GitHub Actions step summaries ($GITHUB_STEP_SUMMARY). | `Go` |
+| `internal/toml` | Implements a focused TOML parser for pyproject.toml and Cargo.toml manifests. | `Go` |
+| `internal/workflow` | Implements branch-aware sync modes (direct, rolling-pr, promotion-aware) and loop protection. | `Go` |
+
+<!-- readme-bot:end:modules -->
+
 ## Project Structure
 
 <!-- readme-bot:start:structure -->
@@ -74,6 +95,9 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 │   │   └── engine_test.go
 │   ├── github/
 │   │   └── client.go
+│   ├── lint/
+│   │   ├── lint.go
+│   │   └── lint_test.go
 │   ├── markers/
 │   │   ├── markers.go
 │   │   └── markers_test.go
@@ -85,6 +109,8 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 │   │   ├── gomod.go
 │   │   ├── languages.go
 │   │   ├── makefile.go
+│   │   ├── modules.go
+│   │   ├── modules_test.go
 │   │   ├── node.go
 │   │   ├── plugin.go
 │   │   ├── plugins_test.go
@@ -98,6 +124,9 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 │   │   ├── ignore.go
 │   │   ├── ignore_test.go
 │   │   └── scan.go
+│   ├── summary/
+│   │   ├── summary.go
+│   │   └── summary_test.go
 │   ├── toml/
 │   │   ├── toml.go
 │   │   └── toml_test.go
@@ -123,8 +152,8 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 
 | Language | Files | Size | Share |
 | :--- | ---: | ---: | :--- |
-| Go | 36 | 144.7 KB | `██████████` 99.6% |
-| Makefile | 1 | 534 B | `█░░░░░░░░░` 0.4% |
+| Go | 42 | 181.0 KB | `██████████` 99.7% |
+| Makefile | 1 | 627 B | `█░░░░░░░░░` 0.3% |
 
 <!-- readme-bot:end:languages -->
 
@@ -146,6 +175,9 @@ go build -o bin/readme-bot ./cmd/readme-bot
 
 # Fail with diff if README.md is stale (ideal for CI)
 ./bin/readme-bot check
+
+# Lint human-written prose for broken links, stale paths, and removed scripts/env vars
+./bin/readme-bot lint --strict
 ```
 
 ### GitHub Action
@@ -201,6 +233,7 @@ Configure `mode` in `.readme-bot.yml` (or let `auto` detect it):
 | `structure` | `tree` | `.gitignore`-aware directory tree (supports inline `depth=N`) |
 | `languages` | `langs` | Byte/file breakdown by extension with bar chart |
 | `stack` | — | Auto-detected ecosystems, managers, Docker, CI, license |
+| `modules` | `packages`, `pkgs` | 1-line module/package descriptions from Go/Python/JS/Rust docs & sub-READMEs |
 | `scripts` | `commands` | Unified table from `Makefile`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml` |
 | `node` | — | `package.json` + lockfile detection (`npm`/`pnpm`/`yarn`/`bun`) |
 | `python` | — | `pyproject.toml` (`uv`/`poetry`/`pipenv`/`pip`) |
@@ -223,6 +256,7 @@ Configure `mode` in `.readme-bot.yml` (or let `auto` detect it):
 | `make init` | Scan the repo and write .readme-bot.yml | `Makefile` |
 | `make run` | Update README.md marker sections in place | `Makefile` |
 | `make check` | Fail if README.md marker sections are out of date | `Makefile` |
+| `make lint` | Check human-written README prose for stale references | `Makefile` |
 | `make clean` | Remove built binaries | `Makefile` |
 | `go run ./cmd/readme-bot` | Run readme-bot binary | `go.mod` |
 

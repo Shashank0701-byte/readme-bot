@@ -1,3 +1,4 @@
+// Package github provides a zero-dependency GitHub REST API client for branch protection and PRs.
 package github
 
 import (

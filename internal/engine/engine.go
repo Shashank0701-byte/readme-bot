@@ -1,3 +1,4 @@
+// Package engine orchestrates repository scanning, plugin rendering, and idempotent README updates.
 package engine
 
 import (
@@ -174,6 +175,8 @@ func formatSectionBlocks(sections []string, skipBadges bool) string {
 	titles := map[string]string{
 		"toc":            "Table of Contents",
 		"stack":          "Tech Stack",
+		"modules":        "Modules",
+		"packages":       "Modules",
 		"structure":      "Project Structure",
 		"tree":           "Project Structure",
 		"languages":      "Languages",

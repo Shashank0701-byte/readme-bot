@@ -1,3 +1,4 @@
+// Package plugins provides deterministic, zero-LLM extractors and Markdown section renderers.
 package plugins
 
 import (
@@ -31,6 +32,8 @@ var aliases = map[string]string{
 	"commands":       "scripts",
 	"envs":           "env",
 	"make":           "makefile",
+	"packages":       "modules",
+	"pkgs":           "modules",
 }
 
 // Registry maps canonical section names to their plugins.
@@ -47,6 +50,7 @@ func DefaultRegistry() *Registry {
 		treePlugin{},
 		languagesPlugin{},
 		stackPlugin{},
+		modulesPlugin{},
 		scriptsPlugin{},
 		nodePlugin{},
 		pythonPlugin{},

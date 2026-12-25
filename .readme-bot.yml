@@ -15,6 +15,7 @@ sections:
   - badges
   - toc
   - stack
+  - modules
   - structure
   - languages
   - scripts
@@ -27,6 +28,10 @@ tree:
 changelog:
   max_commits: 20
   since_tag: true
+
+lint:
+  enabled: true # flag broken links, stale paths, and removed scripts/env vars
+  fail_on_warnings: false # true = fail CI on stale references in human prose
 
 on_first_run:
   create_readme: false

@@ -1,3 +1,4 @@
+// Package scan walks repositories respecting .gitignore and collects language, license, workflow, and git metadata.
 package scan
 
 import (

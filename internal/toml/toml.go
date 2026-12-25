@@ -1,3 +1,4 @@
+// Package toml implements a focused TOML parser for pyproject.toml and Cargo.toml manifests.
 package toml
 
 import (
