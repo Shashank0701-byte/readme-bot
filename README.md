@@ -268,6 +268,7 @@ Configure `mode` in `.readme-bot.yml` (or let `auto` detect it):
 
 ### Features
 
+- add stale-reference linter, modules plugin, and step summaries (`86bbdb7`)
 - initial readme-bot CLI and GitHub Action (`a27edad`)
 
 <!-- readme-bot:end:changelog -->
