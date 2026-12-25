@@ -156,6 +156,68 @@ func readCommits(root, latestTag string, maxCommits int, sinceTag bool) []Commit
 	return commits
 }
 
+// ReadmeStaleness inspects git history to find out how long the README has been untouched.
+// It returns:
+//   - lastReadmeCommit: the most recent commit that modified the readme file (may be zero-value if never committed)
+//   - commitsSince: all human commits to the repo since that README commit (capped at 200)
+//   - isFirstRun: true when the README has never been committed (brand new repo or file)
+func ReadmeStaleness(root, readmeRel string) (lastReadmeCommit CommitInfo, commitsSince []CommitInfo, isFirstRun bool) {
+	// Find the last commit that touched the readme file.
+	logArgs := []string{
+		"log", "--no-merges", "-1",
+		"--format=%h%x1f%s%x1f%an%x1f%ae%x1f%cs",
+		"--", readmeRel,
+	}
+	out, err := runGit(root, logArgs...)
+	if err == nil && out != "" {
+		parts := strings.Split(out, "\x1f")
+		if len(parts) >= 5 {
+			lastReadmeCommit = CommitInfo{
+				Hash:    parts[0],
+				Subject: strings.TrimSpace(parts[1]),
+				Author:  parts[2],
+				Email:   parts[3],
+				Date:    parts[4],
+			}
+		}
+	}
+
+	isFirstRun = lastReadmeCommit.Hash == ""
+
+	// Collect all human commits since the last README commit (or all commits if first run).
+	revRange := "HEAD"
+	if lastReadmeCommit.Hash != "" {
+		revRange = lastReadmeCommit.Hash + "..HEAD"
+	}
+	logAll := []string{
+		"log", revRange, "--no-merges", "-n", "200",
+		"--format=%h%x1f%s%x1f%an%x1f%ae%x1f%cs",
+	}
+	out2, err := runGit(root, logAll...)
+	if err == nil && out2 != "" {
+		for _, line := range strings.Split(out2, "\n") {
+			if line == "" {
+				continue
+			}
+			parts := strings.Split(line, "\x1f")
+			if len(parts) < 5 {
+				continue
+			}
+			c := CommitInfo{
+				Hash:    parts[0],
+				Subject: strings.TrimSpace(parts[1]),
+				Author:  parts[2],
+				Email:   parts[3],
+				Date:    parts[4],
+			}
+			if !IsBotCommit(c) {
+				commitsSince = append(commitsSince, c)
+			}
+		}
+	}
+	return lastReadmeCommit, commitsSince, isFirstRun
+}
+
 // IsBotCommit returns true if the commit looks like an automated readme-bot/CI commit.
 func IsBotCommit(c CommitInfo) bool {
 	lowerAuthor := strings.ToLower(c.Author)

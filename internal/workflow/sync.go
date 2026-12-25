@@ -15,6 +15,28 @@ import (
 	"github.com/Shashank0701-byte/readme-bot/internal/summary"
 )
 
+// stalenessCommitMsg builds a commit message that reflects how out-of-date the
+// README was. On first run (readme never committed), it says so explicitly.
+// Otherwise it summarises how many human commits have landed since the last
+// README update. The message always contains [skip ci] to prevent loops.
+func stalenessCommitMsg(cfg config.Config, commitsSince []scan.CommitInfo, isFirstRun bool) string {
+	base := cfg.Bot.CommitMsg
+	// Strip any existing [skip ci] so we don't double-append.
+	base = strings.TrimSpace(strings.Replace(base, "[skip ci]", "", 1))
+
+	n := len(commitsSince)
+	switch {
+	case isFirstRun:
+		return fmt.Sprintf("docs: initial README catch-up (first run) [skip ci]")
+	case n == 0:
+		return base + " [skip ci]"
+	case n == 1:
+		return fmt.Sprintf("docs: update README after 1 commit [skip ci]")
+	default:
+		return fmt.Sprintf("docs: update README after %d commits [skip ci]", n)
+	}
+}
+
 // SyncResult describes what sync decided and performed.
 type SyncResult struct {
 	Status     string // skipped | up-to-date | no-markers | stale | updated | pr-opened | pr-updated | pr-closed | onboard-opened
@@ -71,7 +93,11 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 		}, nil
 	}
 
-	// 2. Evaluate README deterministically without mutating disk yet.
+	// 2. Staleness check: how out-of-date is the README?
+	lastReadmeCommit, commitsSince, isFirstRun := scan.ReadmeStaleness(root, cfg.Readme)
+	_ = lastReadmeCommit // used for context; commit message uses commitsSince + isFirstRun
+
+	// 3. Evaluate README deterministically without mutating disk yet.
 	res, err := eng.Evaluate(root, cfg, cfg.OnFirstRun.CreateReadme, cfg.OnFirstRun.CreateMarkers)
 	if err != nil {
 		return nil, err
@@ -82,7 +108,7 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 		gh = github.New(ev.APIURL, ev.Token, ev.RepoSlug)
 	}
 
-	// 3. First-time repo with no markers: stay safe by default, or open a single onboarding PR if opted in.
+	// 4. First-time repo with no markers: stay safe by default, or open a single onboarding PR if opted in.
 	if !res.HasMarkers {
 		if cfg.OnFirstRun.OnboardPR && gh != nil && !ev.DryRun {
 			return handleOnboarding(root, cfg, ev, eng, res, gh)
@@ -94,14 +120,14 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 		}, nil
 	}
 
-	// 4. Resolve delivery mode & branch target.
+	// 5. Resolve delivery mode & branch target.
 	var protFn func(string) (bool, error)
 	if gh != nil {
 		protFn = gh.IsBranchProtected
 	}
 	resolution := Resolve(cfg, ev, protFn)
 
-	// 5. Up to date: auto-close any stale rolling PR cleanly.
+	// 6. Up to date: auto-close any stale rolling PR cleanly.
 	if !res.Changed {
 		if gh != nil && !ev.DryRun && (resolution.Mode == "rolling-pr" || resolution.Mode == "promotion-aware") {
 			if closedURL := closeStaleRollingPR(gh, cfg.PRBranch); closedURL != "" {
@@ -120,7 +146,10 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 		}), nil
 	}
 
-	// 6. Execute resolved strategy.
+	// Build a commit message that reflects how stale the README was.
+	commitMsg := stalenessCommitMsg(cfg, commitsSince, isFirstRun)
+
+	// 7. Execute resolved strategy.
 	switch resolution.Mode {
 	case "check-only":
 		return finalizeSync(cfg, ev, res, &SyncResult{
@@ -134,10 +163,11 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 
 	case "direct":
 		if ev.DryRun {
+			staleSummary := describeStaleness(commitsSince, isFirstRun)
 			return finalizeSync(cfg, ev, res, &SyncResult{
 				Status:     "stale",
 				Mode:       resolution.Mode,
-				Message:    fmt.Sprintf("[dry-run] Would commit updated %s directly to %s.", cfg.Readme, resolution.TargetBranch),
+				Message:    fmt.Sprintf("[dry-run] Would commit updated %s directly to %s. %s", cfg.Readme, resolution.TargetBranch, staleSummary),
 				Diff:       res.Diff,
 				ChangedSec: res.ChangedSection,
 			}), nil
@@ -145,13 +175,17 @@ func Sync(root string, cfg config.Config, ev EventContext, eng *engine.Engine) (
 		if err := eng.Write(res); err != nil {
 			return nil, err
 		}
-		if err := commitAndPushDirect(root, cfg, []string{cfg.Readme}, resolution.TargetBranch); err != nil {
+		// Use a custom commit message override so commitAndPushDirect picks it up.
+		cfgWithMsg := cfg
+		cfgWithMsg.Bot.CommitMsg = commitMsg
+		if err := commitAndPushDirect(root, cfgWithMsg, []string{cfg.Readme}, resolution.TargetBranch); err != nil {
 			return nil, err
 		}
+		staleSummary := describeStaleness(commitsSince, isFirstRun)
 		return finalizeSync(cfg, ev, res, &SyncResult{
 			Status:     "updated",
 			Mode:       resolution.Mode,
-			Message:    fmt.Sprintf("Updated and pushed %s directly to %s.", cfg.Readme, resolution.TargetBranch),
+			Message:    fmt.Sprintf("Updated and pushed %s directly to %s. %s", cfg.Readme, resolution.TargetBranch, staleSummary),
 			ChangedSec: res.ChangedSection,
 		}), nil
 
@@ -369,6 +403,21 @@ func shouldSkip(root string, cfg config.Config, ev EventContext) string {
 		}
 	}
 	return ""
+}
+
+// describeStaleness returns a human-readable string about how stale the README was.
+func describeStaleness(commitsSince []scan.CommitInfo, isFirstRun bool) string {
+	n := len(commitsSince)
+	switch {
+	case isFirstRun:
+		return "README had never been committed before (first run catch-up)."
+	case n == 0:
+		return ""
+	case n == 1:
+		return "README was 1 commit behind."
+	default:
+		return fmt.Sprintf("README was %d commits behind.", n)
+	}
 }
 
 func buildPRBody(readme string, sections []string, baseBranch string, isBackSync bool) string {
