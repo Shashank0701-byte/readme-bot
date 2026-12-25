@@ -308,6 +308,7 @@ Configure `mode` in `.readme-bot.yml` (or let `auto` detect it):
 
 ### Features
 
+- add routes and cli surface extractor plugins (`6b6d26b`)
 - add stale-reference linter, modules plugin, and step summaries (`86bbdb7`)
 - initial readme-bot CLI and GitHub Action (`a27edad`)
 
