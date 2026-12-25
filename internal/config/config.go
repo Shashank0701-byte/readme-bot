@@ -36,6 +36,8 @@ var DefaultSections = []string{
 	"toc",
 	"stack",
 	"modules",
+	"routes",
+	"cli",
 	"structure",
 	"scripts",
 	"env",

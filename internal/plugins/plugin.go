@@ -34,6 +34,10 @@ var aliases = map[string]string{
 	"make":           "makefile",
 	"packages":       "modules",
 	"pkgs":           "modules",
+	"endpoints":      "routes",
+	"api":            "routes",
+	"flags":          "cli",
+	"usage":          "cli",
 }
 
 // Registry maps canonical section names to their plugins.
@@ -51,6 +55,8 @@ func DefaultRegistry() *Registry {
 		languagesPlugin{},
 		stackPlugin{},
 		modulesPlugin{},
+		routesPlugin{},
+		cliPlugin{},
 		scriptsPlugin{},
 		nodePlugin{},
 		pythonPlugin{},

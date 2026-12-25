@@ -16,6 +16,7 @@ sections:
   - toc
   - stack
   - modules
+  - cli
   - structure
   - languages
   - scripts

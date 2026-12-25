@@ -25,6 +25,7 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 - [Workflow Modes](#workflow-modes)
 - [Available Marker Sections](#available-marker-sections)
 - [Commands & Scripts](#commands--scripts)
+- [CLI Reference](#cli-reference)
 - [Recent Changes](#recent-changes)
   - [Features](#features)
 - [License](#license)
@@ -104,6 +105,7 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 │   ├── plugins/
 │   │   ├── badges.go
 │   │   ├── changelog.go
+│   │   ├── cli.go
 │   │   ├── docker.go
 │   │   ├── env.go
 │   │   ├── gomod.go
@@ -116,7 +118,9 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 │   │   ├── plugins_test.go
 │   │   ├── project.go
 │   │   ├── python.go
+│   │   ├── routes.go
 │   │   ├── rust.go
+│   │   ├── surfaces_test.go
 │   │   ├── toc.go
 │   │   └── tree.go
 │   ├── scan/
@@ -152,7 +156,7 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 
 | Language | Files | Size | Share |
 | :--- | ---: | ---: | :--- |
-| Go | 42 | 181.0 KB | `██████████` 99.7% |
+| Go | 45 | 202.5 KB | `██████████` 99.7% |
 | Makefile | 1 | 627 B | `█░░░░░░░░░` 0.3% |
 
 <!-- readme-bot:end:languages -->
@@ -234,6 +238,8 @@ Configure `mode` in `.readme-bot.yml` (or let `auto` detect it):
 | `languages` | `langs` | Byte/file breakdown by extension with bar chart |
 | `stack` | — | Auto-detected ecosystems, managers, Docker, CI, license |
 | `modules` | `packages`, `pkgs` | 1-line module/package descriptions from Go/Python/JS/Rust docs & sub-READMEs |
+| `routes` | `endpoints`, `api` | OpenAPI/Swagger, Next.js App Router & Pages API, Express/Fastify/Hono, FastAPI/Flask, Go `net/http`/`gin`/`chi` |
+| `cli` | `flags`, `usage` | Subcommands and flags from Go `flag`/`cobra`, Python `argparse`/`click`, and Node `commander` |
 | `scripts` | `commands` | Unified table from `Makefile`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml` |
 | `node` | — | `package.json` + lockfile detection (`npm`/`pnpm`/`yarn`/`bun`) |
 | `python` | — | `pyproject.toml` (`uv`/`poetry`/`pipenv`/`pip`) |
@@ -261,6 +267,40 @@ Configure `mode` in `.readme-bot.yml` (or let `auto` detect it):
 | `go run ./cmd/readme-bot` | Run readme-bot binary | `go.mod` |
 
 <!-- readme-bot:end:scripts -->
+
+## CLI Reference
+
+<!-- readme-bot:start:cli -->
+
+| Command | Flag | Type | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `check` | `--config` | `string` | — | Path to .readme-bot.yml |
+| `check` | `--root` | `string` | `.` | Repository root directory |
+| `check` | `--strict` | `bool` | `false` | Fail if no markers are found |
+| `check` | `--strict-lint` | `bool` | `false` | Fail on stale references in human-written README prose |
+| `init` | `--apply` | `bool` | `false` | Insert starter markers into README.md (always creates README.md if missing) |
+| `init` | `--force` | `bool` | `false` | Overwrite existing .readme-bot.yml |
+| `init` | `--integration` | `string` | — | Integration branch name (e.g. staging) |
+| `init` | `--mode` | `string` | `auto` | Workflow mode (auto\|direct\|rolling-pr\|promotion-aware\|check-only) |
+| `init` | `--root` | `string` | `.` | Repository root directory |
+| `lint` | `--before` | `string` | — | Optional git ref to detect removed .env.example vars |
+| `lint` | `--config` | `string` | — | Path to .readme-bot.yml |
+| `lint` | `--root` | `string` | `.` | Repository root directory |
+| `lint` | `--strict` | `bool` | `false` | Exit 1 when stale references are found |
+| `run` | `--config` | `string` | — | Path to .readme-bot.yml |
+| `run` | `--create` | `bool` | `false` | Create starter README if missing |
+| `run` | `--dry-run` | `bool` | `false` | Print diff without modifying README |
+| `run` | `--root` | `string` | `.` | Repository root directory |
+| `sync` | `--auto-commit-pr` | `bool` | `false` | Commit updated README directly to non-fork PR branches |
+| `sync` | `--config` | `string` | — | Path to .readme-bot.yml |
+| `sync` | `--dry-run` | `bool` | `false` | Plan action without committing, pushing, or opening PRs |
+| `sync` | `--mode` | `string` | — | Override workflow mode |
+| `sync` | `--no-lint` | `bool` | `false` | Disable stale-reference linting during sync |
+| `sync` | `--onboard` | `bool` | `false` | Open one-time onboarding PR when README has no markers |
+| `sync` | `--root` | `string` | `.` | Repository root directory |
+| `sync` | `--strict-lint` | `bool` | `false` | Fail sync when stale references are found in human prose |
+
+<!-- readme-bot:end:cli -->
 
 ## Recent Changes
 
