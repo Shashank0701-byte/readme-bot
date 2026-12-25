@@ -156,7 +156,7 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 
 | Language | Files | Size | Share |
 | :--- | ---: | ---: | :--- |
-| Go | 45 | 206.3 KB | `██████████` 99.7% |
+| Go | 45 | 206.6 KB | `██████████` 99.7% |
 | Makefile | 1 | 627 B | `█░░░░░░░░░` 0.3% |
 
 <!-- readme-bot:end:languages -->
@@ -308,6 +308,7 @@ Configure `mode` in `.readme-bot.yml` (or let `auto` detect it):
 
 ### Features
 
+- full promotion-aware flow for feat/* -> staging -> main (`ae2c878`)
 - stale README catch-up on every push to main (`266c0f9`)
 - add routes and cli surface extractor plugins (`6b6d26b`)
 - add stale-reference linter, modules plugin, and step summaries (`86bbdb7`)
