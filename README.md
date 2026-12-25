@@ -25,6 +25,7 @@ Built to work cleanly across direct-push repos, protected default branches, and 
 - [Available Marker Sections](#available-marker-sections)
 - [Commands & Scripts](#commands--scripts)
 - [Recent Changes](#recent-changes)
+  - [Features](#features)
 - [License](#license)
 
 <!-- readme-bot:end:toc -->
@@ -231,7 +232,9 @@ Configure `mode` in `.readme-bot.yml` (or let `auto` detect it):
 
 <!-- readme-bot:start:changelog -->
 
-_No commits recorded yet._
+### Features
+
+- initial readme-bot CLI and GitHub Action (`a27edad`)
 
 <!-- readme-bot:end:changelog -->
 
